@@ -4,6 +4,7 @@
 package gcc
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/pion/logging"
@@ -47,7 +48,7 @@ func NewSendSideController(initialRate, minRate, maxRate int, opts ...Option) (*
 		}
 	}
 	ssc.log = ssc.logFactory.NewLogger("bwe_send_side_controller")
-	ssc.drc = newDelayRateController(initialRate, ssc.logFactory.NewLogger("bwe_delay_rate_controller"))
+	ssc.drc = newDelayRateController(initialRate, minRate, maxRate, ssc.logFactory.NewLogger("bwe_delay_rate_controller"))
 
 	return ssc, nil
 }
@@ -79,14 +80,15 @@ func (c *SendSideController) OnFeedback(ts time.Time, rtt time.Duration) int {
 	lossTarget := c.lrc.update(delivered)
 	delayTarget := c.drc.update(ts, delivered, rtt)
 	c.targetRate = min(lossTarget, delayTarget)
-	c.log.Tracef(
-		"rtt=%v, delivered=%v, lossTarget=%v, delayTarget=%v, target=%v",
-		rtt.Nanoseconds(),
-		delivered,
-		lossTarget,
-		delayTarget,
-		c.targetRate,
-	)
+	// c.log.Tracef(
+	// 	"rtt=%v, delivered=%v, lossTarget=%v, delayTarget=%v, target=%v",
+	// 	rtt.Nanoseconds(),
+	// 	delivered,
+	// 	lossTarget,
+	// 	delayTarget,
+	// 	c.targetRate,
+	// )
+	slog.Info("target rate updated", "rtt", rtt.Milliseconds(), "delivered", delivered, "lossTarget", lossTarget, "delayTarget", delayTarget, "targetRate", c.targetRate)
 
 	return c.targetRate
 }

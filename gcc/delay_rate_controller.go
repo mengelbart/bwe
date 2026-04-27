@@ -4,6 +4,7 @@
 package gcc
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/pion/logging"
@@ -21,7 +22,7 @@ type delayRateController struct {
 	samples     int
 }
 
-func newDelayRateController(initialRate int, logger logging.LeveledLogger) *delayRateController {
+func newDelayRateController(initialRate, minRate, maxRate int, logger logging.LeveledLogger) *delayRateController {
 	return &delayRateController{
 		log:         logger,
 		aga:         newArrivalGroupAccumulator(),
@@ -29,7 +30,7 @@ func newDelayRateController(initialRate int, logger logging.LeveledLogger) *dela
 		kf:          newKalmanFilter(),
 		te:          newTrendlineEstimator(),
 		od:          newOveruseDetector(false),
-		rc:          newRateController(initialRate),
+		rc:          newRateController(initialRate, minRate, maxRate),
 		latestUsage: 0,
 		samples:     0,
 	}
@@ -69,20 +70,21 @@ func (c *delayRateController) onPacketAcked(sequenceNumber uint64, size int, dep
 	c.samples++
 	c.latestUsage = c.od.update(arrival, trend, c.samples)
 	c.last = next
-	c.log.Tracef(
-		"ts=%v.%06d, seq=%v, size=%v, interArrivalTime=%v, interDepartureTime=%v, interGroupDelay=%v, estimate=%f, threshold=%f, usage=%v, state=%v", // nolint
-		c.last[0].Departure.UTC().Format("2006/01/02 15:04:05"),
-		c.last[0].Departure.UTC().Nanosecond()/1e3,
-		next[0].SequenceNumber,
-		nextSize,
-		interArrivalTime.Microseconds(),
-		interDepartureTime.Microseconds(),
-		interGroupDelay.Microseconds(),
-		trend,
-		c.od.delayThreshold,
-		int(c.latestUsage),
-		int(c.rc.s),
-	)
+	// c.log.Tracef(
+	// 	"ts=%v.%06d, seq=%v, size=%v, interArrivalTime=%v, interDepartureTime=%v, interGroupDelay=%v, estimate=%f, threshold=%f, usage=%v, state=%v", // nolint
+	// 	c.last[0].Departure.UTC().Format("2006/01/02 15:04:05"),
+	// 	c.last[0].Departure.UTC().Nanosecond()/1e3,
+	// 	next[0].SequenceNumber,
+	// 	nextSize,
+	// 	interArrivalTime.Microseconds(),
+	// 	interDepartureTime.Microseconds(),
+	// 	interGroupDelay.Microseconds(),
+	// 	trend,
+	// 	c.od.delayThreshold,
+	// 	int(c.latestUsage),
+	// 	int(c.rc.s),
+	// )
+	slog.Info("delay rate update", "ts", c.last[0].Departure.UTC().Format("2006/01/02 15:04:05.000"), "seq", next[0].SequenceNumber, "size", nextSize, "interArrivalTime", interArrivalTime.Microseconds(), "interDepartureTime", interDepartureTime.Microseconds(), "interGroupDelay", interGroupDelay.Microseconds(), "trend", trend, "threshold", c.od.delayThreshold, "usage", int(c.latestUsage), "state", int(c.rc.s))
 }
 
 func (c *delayRateController) update(ts time.Time, lastDeliveryRate int, rtt time.Duration) int {

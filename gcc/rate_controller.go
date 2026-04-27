@@ -9,18 +9,22 @@ import (
 )
 
 type rateController struct {
-	s    state
-	rate int
+	s       state
+	rate    int
+	minRate int
+	maxRate int
 
 	decreaseFactor float64 // (beta)
 	lastUpdate     time.Time
 	lastDecrease   *exponentialMovingAverage
 }
 
-func newRateController(initialRate int) *rateController {
+func newRateController(initialRate, minRate, maxRate int) *rateController {
 	return &rateController{
 		s:              stateIncrease,
 		rate:           initialRate,
+		minRate:        minRate,
+		maxRate:        maxRate,
 		decreaseFactor: 0.95,
 		lastUpdate:     time.Time{},
 		lastDecrease: &exponentialMovingAverage{
@@ -47,11 +51,11 @@ func (c *rateController) update(ts time.Time, u usage, deliveredRate int, rtt ti
 			expectedPacketSizeBits := bitsPerFrame / packetsPerFrame
 			target = c.additiveIncrease(float64(c.rate), int(expectedPacketSizeBits), rtt)
 		}
-		c.rate = int(max(min(target, 1.5*float64(deliveredRate)), float64(c.rate)))
+		c.rate = min(int(max(min(target, 1.5*float64(deliveredRate)), float64(c.rate))), c.maxRate)
 	}
 
 	if c.s == stateDecrease {
-		c.rate = int(c.decreaseFactor * float64(deliveredRate))
+		c.rate = max(int(c.decreaseFactor*float64(deliveredRate)), c.minRate)
 		c.lastDecrease.update(float64(c.rate))
 	}
 
